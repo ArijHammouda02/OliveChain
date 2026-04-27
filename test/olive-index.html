@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OliveChain — Traçabilité de l'Huile d'Olive</title>
+  <script src="https://cdn.jsdelivr.net/npm/web3/dist/web3.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500&display=swap');
+
+    :root {
+      --olive:       #4a7c3f;
+      --olive-light: #6da85f;
+      --olive-dark:  #2d5225;
+      --gold:        #c9a84c;
+      --gold-light:  #e8c97a;
+      --earth:       #8b5e3c;
+      --cream:       #faf6ef;
+      --cream-dark:  #f0e8d8;
+      --ink:         #1a1a14;
+      --ink-soft:    #3d3d2e;
+      --muted:       #7a7a60;
+      --border:      #d4c9a8;
+      --white:       #ffffff;
+      --red:         #c0392b;
+      --blue:        #2563eb;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--cream);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--olive-dark);
+      color: var(--cream);
+      padding: 0;
+      position: relative;
+      overflow: hidden;
+    }
+    header::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        45deg, transparent, transparent 40px,
+        rgba(255,255,255,.018) 40px, rgba(255,255,255,.018) 80px
+      );
+    }
+    .header-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 32px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: relative;
+    }
+    .logo-block { display: flex; align-items: center; gap: 14px; }
+    .logo-icon {
+      width: 52px; height: 52px;
+      background: var(--gold);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; flex-shrink: 0;
+    }
+    .logo-text h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: .5px;
+      line-height: 1;
+    }
+    .logo-text p {
+      font-size: 12px;
+      color: var(--gold-light);
+      font-weight: 300;
+      margin-top: 3px;
+      letter-spacing: .8px;
+      text-transform: uppercase;
+    }
+    .account-info {
+      font-size: 12px;
+      text-align: right;
+      color: rgba(255,255,255,.75);
+    }
+    .account-info strong { color: var(--gold-light); display: block; margin-bottom: 2px; }
+    .account-addr {
+      font-family: monospace;
+      font-size: 11px;
+      background: rgba(0,0,0,.25);
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+    .lab-addr { font-family: monospace; font-size: 11px; color: rgba(255,255,255,.5); }
+
+    /* ── Status bar ── */
+    .status-bar {
+      max-width: 1200px;
+      margin: 16px auto 0;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 400;
+      display: none;
+    }
+    .status-bar:not(:empty) { display: block; }
+    .status-success { background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; }
+    .status-error   { background:#fef2f2; color:#991b1b; border:1px solid #fecaca; }
+    .status-warning { background:#fffbeb; color:#92400e; border:1px solid #fde68a; }
+    .status-info    { background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe; }
+
+    /* ── Layout ── */
+    .container { max-width: 1200px; margin: 0 auto; padding: 32px; }
+
+    /* ── Role switcher ── */
+    .role-switcher {
+      display: flex; gap: 8px; flex-wrap: wrap;
+      margin-bottom: 28px;
+      background: var(--cream-dark);
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .role-switcher span {
+      font-size: 12px; font-weight: 500;
+      color: var(--muted);
+      align-self: center;
+      margin-right: 4px;
+    }
+    .role-btn {
+      padding: 7px 18px;
+      border-radius: 20px;
+      border: 1.5px solid var(--border);
+      background: var(--white);
+      cursor: pointer;
+      font-size: 13px;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500;
+      color: var(--ink-soft);
+      transition: all .2s;
+    }
+    .role-btn:hover { border-color: var(--olive); color: var(--olive); }
+    .role-btn.active { background: var(--olive); color: #fff; border-color: var(--olive); }
+
+    /* ── Grid ── */
+    .panels-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 16px 20px 14px;
+      border-bottom: 1px solid var(--cream-dark);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .card-icon {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; flex-shrink: 0;
+    }
+    .card-header h2 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 19px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .card-header p { font-size: 12px; color: var(--muted); margin-top: 1px; }
+    .card-body { padding: 20px; }
+
+    /* ── Form ── */
+    .field { margin-bottom: 14px; }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-soft);
+      margin-bottom: 5px;
+      letter-spacing: .3px;
+      text-transform: uppercase;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 13px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: 'DM Sans', sans-serif;
+      background: var(--cream);
+      color: var(--ink);
+      transition: border-color .2s, box-shadow .2s;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--olive);
+      box-shadow: 0 0 0 3px rgba(74,124,63,.1);
+      background: #fff;
+    }
+    textarea { resize: vertical; min-height: 72px; }
+
+    /* ── Buttons ── */
+    .btn {
+      width: 100%;
+      padding: 11px 20px;
+      border: none;
+      border-radius: 9px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all .2s;
+      letter-spacing: .2px;
+    }
+    .btn-farmer  { background: var(--olive); color: #fff; }
+    .btn-farmer:hover  { background: var(--olive-dark); }
+    .btn-mill    { background: var(--earth); color: #fff; }
+    .btn-mill:hover    { background: #6e4a2f; }
+    .btn-lab     { background: #1a5c5c; color: #fff; }
+    .btn-lab:hover     { background: #134040; }
+    .btn-sale    { background: var(--gold); color: var(--ink); }
+    .btn-sale:hover    { background: #b8922e; }
+    .btn-search  { background: var(--ink); color: #fff; }
+    .btn-search:hover  { background: var(--ink-soft); }
+
+    /* ── Accent colors for card headers ── */
+    .ci-farmer { background: rgba(74,124,63,.12); }
+    .ci-mill   { background: rgba(139,94,60,.12); }
+    .ci-lab    { background: rgba(26,92,92,.12); }
+    .ci-sale   { background: rgba(201,168,76,.15); }
+    .ci-search { background: rgba(26,26,20,.08); }
+
+    /* ── Dashboard table ── */
+    .table-card { background: var(--white); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .table-header { padding: 16px 20px; border-bottom: 1px solid var(--cream-dark); display: flex; align-items: center; gap: 10px; }
+    .table-header h2 { font-family: 'Cormorant Garamond', serif; font-size: 20px; font-weight: 600; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: var(--cream-dark); }
+    th { padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .5px; text-transform: uppercase; }
+    td { padding: 11px 14px; border-bottom: 1px solid var(--cream-dark); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--cream); }
+
+    /* ── Status pills ── */
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 10px; border-radius: 20px;
+      font-size: 12px; font-weight: 500;
+    }
+    .status-0 { background:rgba(74,124,63,.1);  color:#2d5225; }
+    .status-1 { background:rgba(139,94,60,.1);  color:#5c3318; }
+    .status-2 { background:rgba(26,92,92,.1);   color:#0d3333; }
+    .status-3 { background:rgba(37,99,235,.1);  color:#1e40af; }
+
+    /* ── Consumer search result ── */
+    #searchResult { margin-top: 16px; }
+    .batch-card {
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--cream);
+    }
+    .batch-header {
+      padding: 14px 18px;
+      background: var(--olive-dark);
+      color: #fff;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+    .batch-title { display: flex; align-items: center; gap: 10px; }
+    .batch-num { font-family: 'Cormorant Garamond', serif; font-size: 20px; font-weight: 600; }
+    .batch-status {
+      padding: 4px 12px; border-radius: 20px;
+      font-size: 12px; font-weight: 500;
+    }
+    .grade-badge {
+      padding: 3px 10px; border-radius: 20px;
+      font-size: 12px; font-weight: 600;
+    }
+    .grade-extra-vierge { background: var(--gold-light); color: #5a3b00; }
+    .grade-vierge        { background: #d4edda; color: #1a5c30; }
+    .grade-lampante      { background: #fde8e8; color: #7b1f1f; }
+    .grade-pending       { background: #e5e7eb; color: #6b7280; }
+
+    /* ── Timeline ── */
+    .timeline { padding: 18px 20px; display: flex; flex-direction: column; gap: 0; }
+    .tl-item {
+      display: flex; gap: 14px;
+      padding-bottom: 18px;
+      position: relative;
+    }
+    .tl-item:last-child { padding-bottom: 0; }
+    .tl-item::before {
+      content: '';
+      position: absolute;
+      left: 17px; top: 36px; bottom: 0;
+      width: 2px;
+      background: var(--border);
+    }
+    .tl-item:last-child::before { display: none; }
+    .tl-item.done::before { background: var(--olive-light); }
+    .tl-dot {
+      width: 36px; height: 36px; flex-shrink: 0;
+      background: var(--cream-dark);
+      border: 2px solid var(--border);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      position: relative; z-index: 1;
+    }
+    .tl-item.done .tl-dot { background: var(--olive); border-color: var(--olive-dark); }
+    .tl-item.pending .tl-dot { opacity: .4; }
+    .tl-content { flex: 1; padding-top: 6px; }
+    .tl-content strong { display: block; font-size: 14px; font-weight: 500; }
+    .tl-content span { display: block; font-size: 13px; color: var(--ink-soft); margin-top: 2px; }
+    .tl-sub { font-size: 12px !important; color: var(--muted) !important; }
+    .tl-addr { font-family: monospace; font-size: 11px !important; color: var(--muted) !important; margin-top: 3px !important; }
+    .tl-item.pending .tl-content { opacity: .45; }
+
+    .immutable-note {
+      padding: 10px 18px;
+      background: rgba(26,26,20,.05);
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .warn        { color: #92400e; font-size: 14px; }
+    .error-msg   { color: var(--red); font-size: 14px; }
+
+    /* ── Footer ── */
+    footer {
+      text-align: center;
+      padding: 24px;
+      font-size: 12px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      margin-top: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .container { padding: 16px; }
+      .header-inner { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="logo-block">
+      <div class="logo-icon">🫒</div>
+      <div class="logo-text">
+        <h1>OliveChain</h1>
+        <p>Traçabilité blockchain de l'huile d'olive</p>
+      </div>
+    </div>
+    <div class="account-info">
+      <strong>Compte actif</strong>
+      <span class="account-addr" id="accountAddress">—</span>
+      <div style="margin-top:4px">Labo agréé : <span class="lab-addr" id="authorizedLab">—</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+  <div id="status" class="status-bar"></div>
+
+  <!-- Role switcher -->
+  <div class="role-switcher">
+    <span>Changer de rôle :</span>
+    <button class="role-btn active" onclick="switchAccount(0); setActive(this)">🌾 Agriculteur (A[0])</button>
+    <button class="role-btn" onclick="switchAccount(1); setActive(this)">⚙️ Moulinier (A[1])</button>
+    <button class="role-btn" onclick="switchAccount(2); setActive(this)">🛒 Consommateur (A[2])</button>
+  </div>
+
+  <!-- Action panels -->
+  <div class="panels-grid">
+
+    <!-- Farmer -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon ci-farmer">🌾</div>
+        <div>
+          <h2>Enregistrement Récolte</h2>
+          <p>Agriculteur — créer un nouveau lot</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label>Variété d'olive</label>
+          <select id="variety">
+            <option value="">— Sélectionner —</option>
+            <option>Oueslati</option>
+            <option>Chemlali</option>
+            <option>Zarrazi</option>
+            <option>Chemchali</option>
+            <option>Neb Djmel</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Région</label>
+          <input type="text" id="region" placeholder="ex: Kairouan, Sfax, Zaghouan">
+        </div>
+        <div class="field">
+          <label>Date de récolte</label>
+          <input type="date" id="harvestDate">
+        </div>
+        <button class="btn btn-farmer" onclick="registerHarvest()">🌿 Enregistrer la récolte</button>
+      </div>
+    </div>
+
+    <!-- Mill -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon ci-mill">⚙️</div>
+        <div>
+          <h2>Pressage au Moulin</h2>
+          <p>Moulinier — enregistrer le pressage</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label>ID du lot</label>
+          <input type="number" id="pressBatchId" placeholder="ex: 1">
+        </div>
+        <div class="field">
+          <label>Détails du pressage</label>
+          <textarea id="millDetails" placeholder="ex: Pressage à froid, température < 27°C, délai < 4h après récolte"></textarea>
+        </div>
+        <button class="btn btn-mill" onclick="recordPressing()">⚙️ Enregistrer le pressage</button>
+      </div>
+    </div>
+
+    <!-- Lab -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon ci-lab">🔬</div>
+        <div>
+          <h2>Certification Laboratoire</h2>
+          <p>Labo agréé — taux d'acidité (immuable)</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label>ID du lot</label>
+          <input type="number" id="certBatchId" placeholder="ex: 1">
+        </div>
+        <div class="field">
+          <label>Taux d'acidité (%)</label>
+          <input type="number" id="acidityRate" step="0.01" min="0" max="10" placeholder="ex: 0.20">
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px;padding:8px;background:var(--cream);border-radius:6px">
+          ≤ 0.80% → Extra Vierge &nbsp;|&nbsp; ≤ 2.00% → Vierge &nbsp;|&nbsp; > 2.00% → Lampante
+        </div>
+        <button class="btn btn-lab" onclick="certifyAcidity()">🔬 Certifier l'acidité</button>
+      </div>
+    </div>
+
+    <!-- On sale -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon ci-sale">🛒</div>
+        <div>
+          <h2>Mise en Vente</h2>
+          <p>Producteur — finaliser le lot certifié</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="field">
+          <label>ID du lot certifié</label>
+          <input type="number" id="saleBatchId" placeholder="ex: 1">
+        </div>
+        <button class="btn btn-sale" onclick="putOnSale()">🛒 Mettre en vente</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Consumer search -->
+  <div class="card" style="margin-bottom:28px">
+    <div class="card-header">
+      <div class="card-icon ci-search">🔍</div>
+      <div>
+        <h2>Vérification Consommateur</h2>
+        <p>Saisissez l'identifiant du lot pour consulter l'historique complet</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <div style="display:flex;gap:10px">
+        <input type="number" id="searchId" placeholder="Identifiant du lot (ex: 1)" style="flex:1">
+        <button class="btn btn-search" style="width:auto;white-space:nowrap" onclick="searchBatch()">🔍 Rechercher</button>
+      </div>
+      <div id="searchResult"></div>
+    </div>
+  </div>
+
+  <!-- Dashboard table -->
+  <div class="table-card">
+    <div class="table-header">
+      <span style="font-size:20px">📊</span>
+      <div>
+        <h2>Tableau de bord — Tous les lots</h2>
+        <p style="font-size:12px;color:var(--muted)">État en temps réel de la blockchain</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Variété</th>
+            <th>Région</th>
+            <th>Récolte</th>
+            <th>Acidité</th>
+            <th>Statut</th>
+            <th>Qualité</th>
+          </tr>
+        </thead>
+        <tbody id="batchTableBody">
+          <tr><td colspan="7" style="text-align:center;opacity:.5;padding:20px">Chargement…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<footer>
+  OliveChain &mdash; Traçabilité immuable sur Ethereum · Solidity 0.8.0 · Web3.js · Truffle
+</footer>
+
+<script>
+function setActive(btn) {
+  document.querySelectorAll('.role-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+</script>
+<script src="olive-app.js"></script>
+</body>
+</html>
